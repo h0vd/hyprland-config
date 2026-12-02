@@ -1,0 +1,128 @@
+#!/usr/bin/env bash
+# gpuswap ✿ pick which GPU draws your desktop; every other card becomes compute-only
+# usage: gpuswap            interactive picker
+#        gpuswap 2          make card [2] the display card
+#        gpuswap status     just show the cards
+
+RULES=/etc/udev/rules.d
+ENVF="$HOME/.config/plasma-workspace/env/gpu.sh"
+HYPRLUA="$HOME/.config/hypr/hyprland.lua"
+HYPRCONF="$HOME/.config/hypr/hyprland.conf"
+
+if [[ -t 1 ]]; then
+  PINK=$'\e[38;5;213m'; LAV=$'\e[38;5;183m'; MINT=$'\e[38;5;121m'
+  PEACH=$'\e[38;5;223m'; GREY=$'\e[38;5;245m'; B=$'\e[1m'; R=$'\e[0m'
+else
+  PINK=; LAV=; MINT=; PEACH=; GREY=; B=; R=
+fi
+
+ADDR=(); NAME=(); MON=()
+
+short() {
+  local re='\[([^][]+)\][^][]*$'
+  if [[ $1 =~ $re ]]; then printf '%s' "${BASH_REMATCH[1]}"; else printf '%s' "$1"; fi
+}
+
+scan() {
+  local c dev a n m s
+  for c in /sys/class/drm/card[0-9]*; do
+    [[ $c == *-* ]] && continue
+    dev=$(readlink -f "$c/device") || continue
+    [[ -r $dev/class && $(<"$dev/class") == 0x03* ]] || continue
+    a=${dev##*/}
+    n=$(lspci -s "$a" 2>/dev/null | sed 's/^[^ ]* [^:]*: //; s/ (rev .*//')
+    [[ -n $n ]] || n="$(<"$dev/vendor"):$(<"$dev/device")"
+    m=0
+    for s in "$c"-*/status; do [[ -r $s && $(<"$s") == connected ]] && m=1; done
+    ADDR+=("$a"); NAME+=("$n"); MON+=("$m")
+  done
+}
+
+current_display() {
+  local l; l=$(readlink -f /dev/dri/display-card 2>/dev/null)
+  [[ -e $l ]] && readlink -f "/sys/class/drm/${l##*/}/device" | sed 's|.*/||'
+}
+
+banner() {
+  printf '\n  %s%s⋆｡°✩  gpuswap  ✩°｡⋆%s\n' "$B" "$PINK" "$R"
+  printf '  %spick who draws the pixels ♡  everyone else computes ✧%s\n' "$GREY" "$R"
+}
+
+show() {
+  local cur i col tag mon
+  cur=$(current_display); printf '\n'
+  for i in "${!ADDR[@]}"; do
+    if [[ ${ADDR[i]} == "$cur" ]]; then col=$PINK; tag="♡ display"; else col=$LAV; tag="✧ compute"; fi
+    mon=""; [[ ${MON[i]} == 1 ]] && mon="  ${MINT}⌂ monitor plugged in${R}"
+    printf '  %s%s[%d]%s %s%-32s%s %s%s%s  %s%s%s%s\n' \
+      "$B" "$col" "$((i+1))" "$R" "$col" "$(short "${NAME[i]}")" "$R" \
+      "$GREY" "${ADDR[i]}" "$R" "$col" "$tag" "$R" "$mon"
+  done
+  printf '\n'
+}
+
+hypr_env() {
+  if [[ -f $HYPRLUA ]]; then
+    grep -q 'AQ_DRM_DEVICES' "$HYPRLUA" && return
+    cp "$HYPRLUA" "$HYPRLUA.gpuswap.bak"
+    sed -i '1i hl.env("AQ_DRM_DEVICES", "/dev/dri/display-card") -- added by gpuswap' "$HYPRLUA"
+    HYPR_MSG="added AQ_DRM_DEVICES to hyprland.lua (backup: hyprland.lua.gpuswap.bak)"
+  elif [[ -f $HYPRCONF ]]; then
+    grep -q 'AQ_DRM_DEVICES' "$HYPRCONF" && return
+    cp "$HYPRCONF" "$HYPRCONF.gpuswap.bak"
+    sed -i '1i env = AQ_DRM_DEVICES,/dev/dri/display-card # added by gpuswap' "$HYPRCONF"
+    HYPR_MSG="added AQ_DRM_DEVICES to hyprland.conf (backup: hyprland.conf.gpuswap.bak)"
+  fi
+}
+
+apply() {
+  local disp=$1 i a n=0 r61 r63 c61 c63
+  r61="# written by gpuswap ✿ display card = $disp"$'\n'
+  r63="$r61"
+  for i in "${!ADDR[@]}"; do
+    a=${ADDR[i]}
+    if [[ $a == "$disp" ]]; then c61=display-card; c63=display-render
+    else c61=compute-card$n; c63=compute-render$n; n=$((n+1)); fi
+    r61+="KERNEL==\"card[0-9]*\", SUBSYSTEM==\"drm\", SUBSYSTEMS==\"pci\", KERNELS==\"$a\", SYMLINK+=\"dri/$c61\""$'\n'
+    r63+="KERNEL==\"renderD[0-9]*\", SUBSYSTEM==\"drm\", SUBSYSTEMS==\"pci\", KERNELS==\"$a\", SYMLINK+=\"dri/$c63\""$'\n'
+  done
+  printf '%s' "$r61" | sudo tee "$RULES/61-gpu-symlinks.rules" >/dev/null
+  printf '%s' "$r63" | sudo tee "$RULES/63-display-render.rules" >/dev/null
+  sudo udevadm control --reload
+  sudo udevadm trigger --subsystem-match=drm
+  # KDE Plasma (KWin)
+  mkdir -p "$(dirname "$ENVF")"
+  printf 'export KWIN_DRM_DEVICES=/dev/dri/display-card\n' > "$ENVF"
+  chmod +x "$ENVF"
+  # Hyprland: the symlink path never changes, so this only has to be added once
+  hypr_env
+  sleep 1
+}
+
+[[ ${1:-} == -h || ${1:-} == --help ]] && { sed -n '2,5p' "$0" | sed 's/^# \?//'; exit 0; }
+
+scan
+[[ ${#ADDR[@]} -gt 0 ]] || { echo "  no GPUs found :("; exit 1; }
+banner; show
+[[ ${1:-} == status ]] && exit 0
+
+pick=${1:-}
+if [[ -z $pick ]]; then
+  read -rp "  ${PINK}♡${R} which card should drive the display? [1-${#ADDR[@]}] " pick
+fi
+if ! [[ $pick =~ ^[0-9]+$ ]] || (( pick < 1 || pick > ${#ADDR[@]} )); then
+  echo "  ${PEACH}that's not one of the cards, nothing changed${R}"; exit 1
+fi
+idx=$((pick-1))
+
+if [[ ${MON[idx]} != 1 ]]; then
+  read -rp "  ${PEACH}!${R} no monitor detected on that card, you may get a black screen. continue? [y/N] " yn
+  [[ $yn == [yY]* ]] || { echo "  ${GREY}ok, nothing changed${R}"; exit 0; }
+fi
+
+apply "${ADDR[idx]}"
+scan_done=1; ADDR=(); NAME=(); MON=(); scan
+printf '\n  %s✿ done!%s\n' "$MINT" "$R"; show
+printf '  %slog out and back in so your compositor picks it up%s ♡\n' "$GREY" "$R"
+[[ -n ${HYPR_MSG:-} ]] && printf '  %s%s%s\n' "$GREY" "$HYPR_MSG" "$R"
+printf '\n'

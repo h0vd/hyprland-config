@@ -99,7 +99,16 @@ paths = [
 action = "sync"
 source_root = "Configs/.local/bin"
 target_root = "${HOME}/.local/bin"
-paths = ["hyde-shell", "hydectl"]
+paths = ["hyde-shell", "hydectl", "gpuswap", "gpupick", "discord-gpu"]
+post_command = "chmod +x ${HOME}/.local/bin/gpuswap ${HOME}/.local/bin/gpupick ${HOME}/.local/bin/discord-gpu"
+
+#? GPU pinning: gpuswap/gpupick read this to know which card is the display card
+#? and which one Discord is bound to.
+[[hyde.files]]
+action = "preserve"
+source_root = "Configs/.config"
+target_root = "${XDG_CONFIG_HOME}"
+paths = ["gpupick.conf", "discord-flags.conf"]
 
 [grimblast]
 version = "26.08.17"

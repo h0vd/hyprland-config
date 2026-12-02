@@ -25,3 +25,4 @@ build
 
 # graphify knowledge-graph cache (local, machine-specific, regenerable via /graphify)
 graphify-out/
+Configs/.config/hypr/shaders/.compiled.cache.glsl

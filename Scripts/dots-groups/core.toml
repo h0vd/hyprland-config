@@ -18,6 +18,7 @@
         "../dots/hyprland.toml",
         "../dots/wallbash.toml",
         "../dots/waybar.toml",
+        "../dots/cava.toml",
         "../dots/rofi.toml",
         "../dots/dunst.toml",
         "../dots/wlogout.toml",

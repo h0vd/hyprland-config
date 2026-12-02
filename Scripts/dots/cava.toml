@@ -1,0 +1,13 @@
+#? cava visualiser used by the custom/cava waybar module
+[cava]
+description = "cava audio visualiser config for the waybar cava module"
+
+[[cava.dependency]]
+pacman = ["cava"]
+dnf = ["cava"]
+
+[[cava.files]]
+action = "sync"
+source_root = "Configs/.config"
+target_root = "${XDG_CONFIG_HOME}"
+paths = ["cava"]

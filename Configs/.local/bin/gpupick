@@ -1,0 +1,245 @@
+#!/usr/bin/env bash
+# gpupick ✨ interactive GPU picker for multi-GPU Linux desktops
+# Pins KWin + Discord to one GPU (by PCI address) and hides the rest.
+# Needs: pciutils, bubblewrap
+
+CONF="$HOME/.config/gpupick.conf"
+BIN="$HOME/.local/bin"
+APPS="$HOME/.local/share/applications"
+FLAGS="$HOME/.config/discord-flags.conf"
+
+PINK=$'\e[95m'; CYAN=$'\e[96m'; GRN=$'\e[92m'; YEL=$'\e[93m'
+RED=$'\e[91m'; DIM=$'\e[2m'; BOLD=$'\e[1m'; OFF=$'\e[0m'
+
+PINNED=""; ENCODE="cpu"
+[[ -f $CONF ]] && source "$CONF"
+save() { mkdir -p "$(dirname "$CONF")"; printf 'PINNED=%s\nENCODE=%s\n' "$PINNED" "$ENCODE" > "$CONF"; }
+
+trap 'tput cnorm; echo' EXIT
+
+# ---------- GPU helpers ----------
+addrs() {
+  for d in /sys/bus/pci/devices/*; do
+    a=${d##*/}
+    [[ -e /dev/dri/by-path/pci-$a-card ]] && echo "$a"
+  done
+}
+# real slot link = narrowest/slowest link on the path up to the root port
+chain() {
+  local p; p=$(readlink -f "/sys/bus/pci/devices/$1")
+  while [[ $(basename "$p") == 0000:* ]]; do basename "$p"; p=$(dirname "$p"); done
+}
+width() {
+  local min=99 w a
+  for a in $(chain "$1"); do
+    w=$(cat /sys/bus/pci/devices/$a/current_link_width 2>/dev/null) || continue
+    [[ $w =~ ^[0-9]+$ ]] && (( w > 0 && w < min )) && min=$w
+  done
+  (( min == 99 )) && min=0
+  echo $min
+}
+speed() {
+  for a in $(chain "$1"); do
+    cut -d' ' -f1 /sys/bus/pci/devices/$a/current_link_speed 2>/dev/null
+  done | sort -n | head -1
+}
+gname() { lspci -s "$1" 2>/dev/null | sed 's/^[^:]*:[^:]*: //; s/.*: //; s/\[AMD\/ATI\] //; s/ (rev.*//'; }
+cardof() { basename "$(readlink -f "/dev/dri/by-path/pci-$1-card")"; }
+
+# ---------- UI helpers ----------
+banner() {
+  echo -e "${PINK}  ╭──────────────────────────────╮"
+  echo -e "  │  ${BOLD}(=^･ω･^=)  g p u p i c k${OFF}${PINK}   │"
+  echo -e "  ╰──────────────────────────────╯${OFF}"
+  if [[ -n $PINNED && -e /dev/dri/by-path/pci-$PINNED-card ]]; then
+    echo -e "  ${GRN}★ pinned:${OFF} ${CYAN}$PINNED${OFF} ${DIM}$(gname "$PINNED")${OFF}"
+  elif [[ -n $PINNED ]]; then
+    echo -e "  ${RED}★ pinned GPU $PINNED is missing!${OFF}"
+  else
+    echo -e "  ${YEL}★ nothing pinned yet${OFF}"
+  fi
+  echo -e "  ${DIM}discord encoding: $ENCODE${OFF}\n"
+}
+
+pause() { echo -e "\n${DIM}press any key to go back ♡${OFF}"; read -rsn1; }
+
+# choose "title" opt1 opt2 ...   -> sets CHOICE (index, or -1 for back/quit)
+choose() {
+  local title=$1; shift
+  local opts=("$@") sel=0 n=$# k k2
+  tput civis
+  while true; do
+    clear; banner
+    echo -e "  ${BOLD}$title${OFF}\n"
+    for i in "${!opts[@]}"; do
+      if (( i == sel )); then echo -e "  ${PINK}❯ ${BOLD}${opts[i]}${OFF}"
+      else echo -e "    ${opts[i]}"; fi
+    done
+    echo -e "\n  ${DIM}↑/↓ or j/k move · enter select · q back${OFF}"
+    IFS= read -rsn1 k
+    if [[ $k == $'\e' ]]; then read -rsn2 -t 0.01 k2; k+=$k2; fi
+    case $k in
+      $'\e[A'|k) sel=$(( (sel - 1 + n) % n )) ;;
+      $'\e[B'|j) sel=$(( (sel + 1) % n )) ;;
+      "")        CHOICE=$sel; break ;;
+      q|Q)       CHOICE=-1;  break ;;
+    esac
+  done
+  tput cnorm
+}
+
+# ---------- actions ----------
+show_gpus() {
+  clear; banner
+  echo -e "  ${BOLD}GPUs I can see:${OFF}\n"
+  for a in $(addrs); do
+    mark="  "; [[ $a == "$PINNED" ]] && mark="${GRN}★ ${OFF}"
+    echo -e "  $mark${CYAN}$a${OFF}  $(gname "$a")"
+    echo -e "       ${DIM}$(cardof "$a") · x$(width "$a") · $(speed "$a") GT/s${OFF}"
+  done
+  echo -e "\n  ${DIM}Link width follows the physical slot: x16 = slot 1, x4 = slot 2.${OFF}"
+  pause
+}
+
+auto_detect() {
+  clear; banner
+  local all=($(addrs)) best=() min=99 w
+  if (( ${#all[@]} < 2 )); then
+    echo -e "  ${YEL}only one GPU found, nothing to choose between (｡•́︿•̀｡)${OFF}"
+    pause; return
+  fi
+  for a in "${all[@]}"; do
+    w=$(width "$a"); (( w == 0 )) && continue
+    if   (( w < min )); then min=$w; best=("$a")
+    elif (( w == min )); then best+=("$a"); fi
+  done
+  if (( ${#best[@]} != 1 )); then
+    echo -e "  ${RED}can't tell which is slot 2 (same link width).${OFF}"
+    echo -e "  Use ${BOLD}Pick GPU manually${OFF} instead."
+    pause; return
+  fi
+  PINNED=${best[0]}; save
+  echo -e "  ${GRN}pinned $PINNED (x$min, $(gname "$PINNED")) ♡${OFF}"
+  echo -e "  Now choose ${BOLD}Apply everything${OFF} from the menu."
+  pause
+}
+
+pick_manual() {
+  local all=($(addrs)) labels=()
+  for a in "${all[@]}"; do
+    labels+=("$a  $(gname "$a")  ${DIM}(x$(width "$a"))${OFF}")
+  done
+  labels+=("↩  back")
+  choose "Which GPU should the desktop use?" "${labels[@]}"
+  (( CHOICE < 0 || CHOICE >= ${#all[@]} )) && return
+  PINNED=${all[CHOICE]}; save
+  clear; banner
+  echo -e "  ${GRN}pinned $PINNED ♡${OFF}"
+  echo -e "  Now choose ${BOLD}Apply everything${OFF} from the menu."
+  pause
+}
+
+toggle_encode() {
+  if [[ $ENCODE == cpu ]]; then ENCODE=gpu; else ENCODE=cpu; fi
+  save
+  clear; banner
+  if [[ $ENCODE == cpu ]]; then
+    echo -e "  Discord will encode on the ${CYAN}CPU${OFF} (safe for GPUs with no encoder, e.g. RX 6500 XT)."
+  else
+    echo -e "  Discord will try ${CYAN}GPU hardware encode${OFF} (Radeon VII has an encoder, but Discord on Linux can be flaky with it)."
+  fi
+  echo -e "\n  Choose ${BOLD}Apply everything${OFF} to write it."
+  pause
+}
+
+apply_all() {
+  clear; banner
+  if [[ -z $PINNED ]]; then
+    echo -e "  ${RED}pin a GPU first (auto-detect or pick manually)${OFF}"; pause; return
+  fi
+  if [[ ! -e /dev/dri/by-path/pci-$PINNED-card ]]; then
+    echo -e "  ${RED}pinned GPU $PINNED isn't present, re-pin it${OFF}"; pause; return
+  fi
+  command -v bwrap >/dev/null || { echo -e "  ${RED}bubblewrap missing: sudo pacman -S bubblewrap${OFF}"; pause; return; }
+
+  # KWin, resolved by PCI address at every login
+  mkdir -p ~/.config/plasma-workspace/env
+  cat > ~/.config/plasma-workspace/env/kwin.sh << KW
+export KWIN_DRM_DEVICES=\$(readlink -f /dev/dri/by-path/pci-$PINNED-card)
+KW
+  chmod +x ~/.config/plasma-workspace/env/kwin.sh
+  echo -e "  ${GRN}✔${OFF} KWin -> $PINNED"
+
+  # Discord wrapper: hides every GPU except the pinned one
+  mkdir -p "$BIN" "$APPS"
+  cat > "$BIN/discord-gpu" << 'WRAP'
+#!/bin/bash
+source "$HOME/.config/gpupick.conf"
+args=()
+if [[ -e /dev/dri/by-path/pci-$PINNED-card ]]; then
+  for f in /dev/dri/by-path/pci-*-card /dev/dri/by-path/pci-*-render; do
+    [[ $f == *"$PINNED"* ]] && continue
+    args+=(--bind /dev/null "$(readlink -f "$f")")
+  done
+fi
+exec bwrap --dev-bind / / "${args[@]}" /usr/bin/discord "$@"
+WRAP
+  chmod +x "$BIN/discord-gpu"
+  if [[ -f /usr/share/applications/discord.desktop ]]; then
+    cp /usr/share/applications/discord.desktop "$APPS/"
+    sed -i "s|^Exec=.*|Exec=$BIN/discord-gpu --url -- %u|" "$APPS/discord.desktop"
+    echo -e "  ${GRN}✔${OFF} Discord launcher -> only sees $PINNED"
+  else
+    echo -e "  ${YEL}discord.desktop not found, run $BIN/discord-gpu manually${OFF}"
+  fi
+
+  # Discord encoding flags
+  [[ -f $FLAGS && ! -f $FLAGS.bak ]] && cp "$FLAGS" "$FLAGS.bak"
+  if [[ $ENCODE == cpu ]]; then
+    cat > "$FLAGS" << 'EOF'
+--disable-accelerated-video-encode
+--disable-accelerated-video-decode
+--disable-features=VaapiVideoEncoder,VaapiVideoDecoder
+EOF
+    echo -e "  ${GRN}✔${OFF} Discord encoding -> CPU"
+  else
+    rm -f "$FLAGS"
+    echo -e "  ${GRN}✔${OFF} Discord encoding -> GPU (default flags)"
+  fi
+
+  echo -e "\n  ${YEL}⚠ Your monitor must be plugged into the pinned GPU, or you'll get a black screen.${OFF}"
+  echo -e "  Log out and back in, then run ${DIM}pkill -f discord${OFF} and relaunch Discord."
+  pause
+}
+
+undo_all() {
+  choose "Remove all gpupick settings?" "💥 yes, undo everything" "↩  no, go back"
+  (( CHOICE != 0 )) && return
+  rm -f ~/.config/plasma-workspace/env/kwin.sh "$APPS/discord.desktop" "$BIN/discord-gpu"
+  [[ -f $FLAGS.bak ]] && mv "$FLAGS.bak" "$FLAGS" || rm -f "$FLAGS"
+  clear; banner
+  echo -e "  ${GRN}reverted to defaults. Log out and back in to apply.${OFF}"
+  pause
+}
+
+# ---------- main loop ----------
+while true; do
+  enc_label="🎬 Discord encoding: ${ENCODE^^} (toggle)"
+  choose "What would you like to do?" \
+    "✨ Show GPUs" \
+    "🔍 Auto-detect slot 2 GPU" \
+    "👆 Pick GPU manually" \
+    "$enc_label" \
+    "💖 Apply everything" \
+    "🧹 Undo everything" \
+    "👋 Quit"
+  case $CHOICE in
+    0) show_gpus ;;
+    1) auto_detect ;;
+    2) pick_manual ;;
+    3) toggle_encode ;;
+    4) apply_all ;;
+    5) undo_all ;;
+    6|-1) clear; echo -e "${PINK}bye bye ♡${OFF}"; exit 0 ;;
+  esac
+done

@@ -1,0 +1,11 @@
+#!/bin/bash
+source "$HOME/.config/gpupick.conf"
+args=()
+if [[ -e /dev/dri/by-path/pci-$PINNED-card ]]; then
+  for f in /dev/dri/by-path/pci-*-card /dev/dri/by-path/pci-*-render; do
+    [[ $f == *"$PINNED"* ]] && continue
+    args+=(--bind /dev/null "$(readlink -f "$f")")
+  done
+fi
+export ELECTRON_OZONE_PLATFORM_HINT=
+exec mullvad-exclude bwrap --dev-bind / / "${args[@]}" /usr/bin/discord "$@"

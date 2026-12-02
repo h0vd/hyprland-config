@@ -13,6 +13,7 @@ post_command = "notify-send 'deez done'"
 include = [
     "Scripts/dots/deps.toml",
     "Scripts/dots/archives.toml",
+    "Scripts/dots/cava.toml",
     "Scripts/dots/hyde.toml",
     "Scripts/dots/hyprland.toml",
     "Scripts/dots/wallbash.toml",
