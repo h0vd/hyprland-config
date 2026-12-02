@@ -5,6 +5,15 @@
   </a>
 </div>
 
+<!--
+# My config (this fork)
+This is a HyDE clone with my machine's configs merged into `Configs/` and wired into
+`Scripts/dots/*.toml`, so `./Scripts/install.sh -r` restores this setup. Nothing in the
+configs is hard-coded to a machine: paths use $HOME / relative imports, monitors use the
+wildcard rule, and the GPU scripts auto-detect. See Scripts/dots/hyprland.toml, hyde.toml
+and cava.toml for what was added.
+-->
+
 ###### _<div align="right"><a id=-design-by-t2></a><sub>// design by t2</sub></div>_
 
 ![hyde_banner](Source/assets/hyde_banner.png)

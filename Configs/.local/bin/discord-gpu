@@ -1,11 +1,27 @@
 #!/bin/bash
-source "$HOME/.config/gpupick.conf"
+# discord-gpu ✦ run Discord on the GPU gpupick pinned, hiding the other cards.
+# Falls back to auto-detection when ~/.config/gpupick.conf is missing or stale,
+# so nothing here is tied to a specific machine.
+CONF="$HOME/.config/gpupick.conf"
+[[ -f $CONF ]] && source "$CONF"
+
+if [[ -z ${PINNED:-} || ! -e /dev/dri/by-path/pci-$PINNED-card ]]; then
+  command -v gpupick >/dev/null && PINNED=$(gpupick --detect 2>/dev/null)
+fi
+
 args=()
-if [[ -e /dev/dri/by-path/pci-$PINNED-card ]]; then
+if [[ -n ${PINNED:-} && -e /dev/dri/by-path/pci-$PINNED-card ]]; then
   for f in /dev/dri/by-path/pci-*-card /dev/dri/by-path/pci-*-render; do
     [[ $f == *"$PINNED"* ]] && continue
     args+=(--bind /dev/null "$(readlink -f "$f")")
   done
 fi
+
 export ELECTRON_OZONE_PLATFORM_HINT=
-exec mullvad-exclude bwrap --dev-bind / / "${args[@]}" /usr/bin/discord "$@"
+runner=""
+command -v mullvad-exclude >/dev/null && runner=mullvad-exclude
+if command -v bwrap >/dev/null; then
+  exec $runner bwrap --dev-bind / / "${args[@]}" /usr/bin/discord "$@"
+else
+  exec $runner /usr/bin/discord "$@"
+fi

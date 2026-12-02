@@ -1,5 +1,7 @@
-/* Import wallbash */
-@import "/home/vali/.cache/hyde/wallbash/gtk.css";
+/* Import wallbash colors. wallbash rewrites this file with the absolute path
+   to ~/.cache/hyde/wallbash/gtk.css on every theme pass; the relative import
+   below is the portable seed. */
+@import "../../.cache/hyde/wallbash/gtk.css";
 
 
 /*

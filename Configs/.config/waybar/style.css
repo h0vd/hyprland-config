@@ -12,11 +12,14 @@
 
     /* Modified by Hyde */
 
-    /* Modify/add style in ~/.config/waybar/styles/ */
-    @import "/home/vali/.local/share/waybar/styles/hyprdots.css";
+    /* Modify/add style in ~/.config/waybar/styles/
+       HyDE rewrites this file with absolute paths whenever a waybar layout or
+       theme is applied (hyde-shell waybar / wallbash), so the relative imports
+       below are only the portable seed. */
+    @import "styles/hyprdots.css";
 
-    /* Imports wallbash colors */
-    @import "/home/vali/.cache/hyde/wallbash/gtk.css";
+    /* Imports wallbash colors (added by wallbash as an absolute path:
+       ~/.cache/hyde/wallbash/gtk.css) */
 
     /* Colors and theme configuration is generated through the `theme.css` file */
     @import "theme.css";

@@ -68,7 +68,8 @@ hl.bind("SUPER + T", hl.dsp.exec_cmd("konsole"), {
 hl.bind("SUPER + B", hl.dsp.exec_cmd("vivaldi-stable"), {
 	description = "[Launcher|Apps] Vivaldi",
 })
-hl.bind("SUPER + D", hl.dsp.exec_cmd("/home/vali/.local/bin/discord-gpu"), {
+-- discord-gpu lives in ~/.local/bin, which the PATH block above puts on PATH.
+hl.bind("SUPER + D", hl.dsp.exec_cmd("discord-gpu"), {
 	description = "[Launcher|Apps] Discord",
 })
 hl.bind("SUPER + C", hl.dsp.exec_cmd("code"), {

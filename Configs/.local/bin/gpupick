@@ -222,6 +222,23 @@ undo_all() {
   pause
 }
 
+# ---------- non-interactive ----------
+# gpupick --detect prints the PCI address of the GPU in the narrowest slot
+# (the secondary card), so the wrappers can auto-detect with no saved conf.
+detect_secondary() {
+  local all=($(addrs)) best="" min=99 w
+  for a in "${all[@]}"; do
+    w=$(width "$a")
+    (( w > 0 && w < min )) && min=$w && best=$a
+  done
+  [[ -z $best ]] && best=${all[0]}
+  echo "$best"
+}
+
+case "${1:-}" in
+  --detect|detect) detect_secondary; exit 0 ;;
+esac
+
 # ---------- main loop ----------
 while true; do
   enc_label="🎬 Discord encoding: ${ENCODE^^} (toggle)"
