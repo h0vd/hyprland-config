@@ -1,0 +1,9 @@
+# Apps the keybinds in Configs/.config/hypr/hyprland.lua launch.
+# Installed by install_pst.sh; one that fails is reported and skipped.
+konsole                 # SUPER + T
+vivaldi                 # SUPER + B
+discord                 # SUPER + D
+bubblewrap              # discord-gpu wrapper
+visual-studio-code-bin  # SUPER + C
+kate                    # SUPER + N
+steam                   # SUPER + S

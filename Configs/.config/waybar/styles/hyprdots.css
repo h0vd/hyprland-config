@@ -1,5 +1,0 @@
-/* HyDE base waybar styles.
-   Mirrors ~/.local/share/waybar/styles/hyprdots.css; waybar resolves this
-   relative import against the waybar config/data directories. */
-
-@import "defaults.css";

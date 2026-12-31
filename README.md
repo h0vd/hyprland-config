@@ -19,12 +19,19 @@ scripts.
 ## Quick start
 
 ```bash
-git clone https://gitea.home/Valieria/hyprland-config.git
+sudo pacman -S --needed git
+git clone --depth 1 https://github.com/h0vd/hyprland-config.git
 cd hyprland-config
-./Scripts/install.sh          # packages + configs + services
+./setup.sh
 ```
 
-Useful flags:
+`setup.sh` moves existing configs to `~/.config/cfg_backups/`, selects this setup's theme
+(Tokyo Night), waybar layout (`hyprdots/02`), rofi style and animations, then runs
+`Scripts/install.sh` for the packages, dotfiles, fonts, themes and services. The apps the
+keybinds launch are listed in `Scripts/pkg_apps.lst`. Running it again resets the desktop
+to what is in this repo, keeping only the monitor layout.
+
+For partial runs, `Scripts/install.sh` takes:
 
 | Flag | Does |
 |---|---|
@@ -51,8 +58,8 @@ Everything upstream HyDE ships is kept as-is. The differences are the configs un
 
 | Path | Contents |
 |---|---|
-| `Configs/.config/hypr/` | `hyprland.lua` (custom binds, PATH fix, GPU env line), `hypridle.conf` (no idle listeners — the PC never dims or locks on idle), `hyprlock.conf`, `hyprsunset.conf`, `animations.conf`, `monitors.lua`/`monitors.conf`, every `hyprlock/` layout, `shaders/` (incl. `hard-pink-blue.frag`), `themes/colors.conf` |
-| `Configs/.config/waybar/` | `config.jsonc`, `style.css`, `theme.css`, `user-style.css`, `includes/`, `styles/` |
+| `Configs/.config/hypr/` | `hyprland.lua` (custom binds, PATH fix, display GPU detection), `hypridle.conf` (no idle listeners — the PC never dims or locks on idle), `hyprlock.conf`, `hyprsunset.conf`, `animations.conf`, `monitors.lua`/`monitors.conf`, every `hyprlock/` layout, `shaders/` (incl. `hard-pink-blue.frag`), `themes/colors.conf` |
+| `Configs/.config/waybar/` | `config.jsonc`, `style.css`, `theme.css`, `user-style.css`, `includes/` |
 | `Configs/.config/swaync/` | notification config + styles (adds `theme.css`) |
 | `Configs/.config/dunst/`, `wlogout/`, `rofi/` | notification daemon, logout menu, rofi theme |
 | `Configs/.config/cava/` | audio visualiser config + shaders (new: upstream ships none) |
@@ -66,7 +73,7 @@ Everything upstream HyDE ships is kept as-is. The differences are the configs un
 - `Scripts/dots/hyprland.toml` — added `animations.conf`, `monitors.lua`, `monitors.conf`
 - `Scripts/dots/hyde.toml` — syncs the three GPU scripts (with `chmod +x`), preserves
   `gpupick.conf` and `discord-flags.conf`
-- `Scripts/dots/waybar.toml` — also deploys `styles/`
+- `Scripts/install_pst.sh` — also installs the apps in `Scripts/pkg_apps.lst`
 - `Scripts/dots/cava.toml` — new dot for the cava config, included in
   `Scripts/dots-groups/core.toml` and `dots.toml`
 
@@ -104,7 +111,8 @@ No absolute home paths, no hard-coded monitor, no hard-coded GPU:
 | `SUPER + S` | Steam |
 | `ALT + ,` | toggle Discord mute |
 
-Also in `hyprland.lua`: blur and window transparency forced off, and LACT forced opaque.
+Also in `hyprland.lua`: rounded corners, gaps, blur and slight window transparency, LACT forced opaque, and
+automatic selection of the GPU that has a monitor plugged in.
 Press `SUPER + /` to list every bind that is actually loaded.
 
 ## Multi-GPU scripts

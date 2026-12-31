@@ -1,4 +1,40 @@
-hl.env("AQ_DRM_DEVICES", "/dev/dri/display-card") -- added by gpuswap
+-- ---------------------------------------------------------------------------
+-- Which GPU drives the displays? This PC has three GPUs, and the /dev/dri/cardN
+-- numbers are not stable between boots (yesterday the 4080 SUPER was card3,
+-- today it is card2), so a hardcoded card number breaks the session: Hyprland
+-- finds no GPU, blacks out and drops back to SDDM. The block below picks the
+-- card that actually has a monitor plugged into it.
+-- NOTE: AQ_DRM_DEVICES is split on ':', so by-path names such as
+-- pci-0000:01:00.0-render break it; use the plain card node.
+-- ---------------------------------------------------------------------------
+local function display_card()
+    local handle = io.popen("grep -lx connected /sys/class/drm/card*-*/status 2>/dev/null | sed -n 's|/sys/class/drm/\\(card[0-9]\\)-.*|\\1|p' | sort -u | head -1")
+    if not handle then
+        return nil
+    end
+    local out = handle:read("*a")
+    handle:close()
+    out = (out or ""):gsub("%s+", "")
+    if out == "" then
+        return nil
+    end
+    return "/dev/dri/" .. out
+end
+
+local gpu = display_card()
+if gpu then
+    hl.env("AQ_DRM_DEVICES", gpu)
+end
+
+-- Records what was picked on this boot. If Hyprland ever blacks out again,
+-- read this file first: an empty/missing line means no GPU with a plugged-in
+-- monitor was found.
+local log = io.open((os.getenv("HOME") or "") .. "/.config/hypr/gpu-detect.log", "w")
+if log then
+    log:write("detected display GPU: " .. (gpu or "none") .. "\n")
+    log:close()
+end
+
 -- Hyprland loads this file when it is started without a config, and it prefers
 -- it over hyprland.conf. HyDE loads it too, last, as the override layer below.
 -- The block keeps the two apart: hyde.lua sets `hyde` on its first line, so it
@@ -88,21 +124,37 @@ hl.bind("SUPER + S", hl.dsp.exec_cmd("steam"), {
 	description = "[Launcher|Apps] Steam",
 })
 
--- Force disable blur and transparency
+-- ---------------------------------------------------------------------------
+-- Rounded, gap-y, blurred look. HyDE ships these off; they were previously
+-- forced off twice in this file, which is why the session looked flat.
+--   rounding     - corner radius in px (0 = square)
+--   gaps_in/out  - space between windows / between windows and screen edge
+--   blur         -- kawase blur behind translucent windows
+--   opacity      - 1.0 = solid, lower = see-through (blur only shows if < 1)
+-- Revert by changing rounding to 0 and blur.enabled to false.
+-- ---------------------------------------------------------------------------
 hl.config({
-  decoration = {
-    active_opacity = 1.0,
-    inactive_opacity = 1.0,
-    blur = { enabled = false, new_optimizations = false },
+  general = {
+    gaps_in = 12,
+    gaps_out = 20,
+    border_size = 2,
   },
-})
-
--- Force no blur / no transparency
-hl.config({
   decoration = {
-    active_opacity = 1.0,
-    inactive_opacity = 1.0,
-    blur = { enabled = false },
+    rounding = 12,
+    active_opacity = 0.95,
+    inactive_opacity = 0.90,
+    shadow = {
+      enabled = true,
+      range = 30,
+      render_power = 3,
+      color = "#000000",
+    },
+    blur = {
+      enabled = true,
+      size = 100,
+      passes = 4,
+      noise = false,
+    },
   },
 })
 hl.window_rule({ name = "lact-opaque", match = { class = "^(io.github.ilya_zlobintsev.LACT)$" }, opaque = true })

@@ -62,6 +62,20 @@ else
     print_log -y "[FILEMANAGER]" -b " :: " "Setting $(xdg-mime query default "inode/directory") as default file explorer..."
 fi
 
+# apps the keybinds launch
+# After the desktop itself is in place, and one at a time, so that a package
+# that fails to build costs only itself.
+print_log -c "[APPS] " -b "install :: " "keybind apps from pkg_apps.lst"
+while read -r app; do
+    if pkg_installed "${app}"; then
+        print_log -y "[APPS] " -b "skip :: " "${app} is already installed"
+    elif [ "${flg_DryRun}" -eq 1 ]; then
+        print_log -y "[APPS] " -b "dry-run :: " "Would install ${app}"
+    elif ! "${getAur:-yay}" -S --needed "${app}" </dev/tty; then
+        print_log -err "[APPS] " -crit "failed" "${app}, install it later by hand"
+    fi
+done < <(sed 's/#.*//; s/[[:space:]]//g; /^$/d' "${scrDir}/pkg_apps.lst")
+
 # shell
 "${scrDir}/restore_shl.sh"
 
