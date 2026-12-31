@@ -31,6 +31,17 @@ cd hyprland-config
 keybinds launch are listed in `Scripts/pkg_apps.lst`. Running it again resets the desktop
 to what is in this repo, keeping only the monitor layout.
 
+To also install every app from the original PC, run this after `setup.sh` and a reboot:
+
+```bash
+./apps.sh
+```
+
+The apps are plain lists in `Scripts/apps/` (Arch repos, AUR, Flatpak, VS Code
+extensions); delete a line to skip an app. It also turns on the Docker, libvirt,
+Tailscale, Mullvad and LACT services. Graphics drivers, kernels and CUDA are left out
+because they depend on the hardware.
+
 For partial runs, `Scripts/install.sh` takes:
 
 | Flag | Does |
