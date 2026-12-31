@@ -76,9 +76,6 @@ while read -r app; do
     fi
 done < <(sed 's/#.*//; s/[[:space:]]//g; /^$/d' "${scrDir}/pkg_apps.lst")
 
-# shell
-"${scrDir}/restore_shl.sh"
-
 # flatpak
 if pkg_installed flatpak; then
     echo ""

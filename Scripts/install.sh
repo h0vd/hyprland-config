@@ -242,29 +242,6 @@ EOF
 		esac
 	fi
 
-	# Only an explicit choice counts; an installed package is not an answer.
-	if ! chk_shell "${myShell:-}"; then
-		print_log -c "Shell :: "
-		for i in "${!shlList[@]}"; do
-			print_log -sec "$((i + 1))" " ${shlList[$i]} "
-		done
-		prompt_timer 120 "Enter option number [default: zsh] | q to quit "
-
-		case "${PROMPT_INPUT}" in
-		1) export myShell="zsh" ;;
-		2) export myShell="fish" ;;
-		q)
-			print_log -sec "shell" -crit "Quit" "Exiting..."
-			exit 1
-			;;
-		*)
-			print_log -sec "shell" -warn "Defaulting to zsh"
-			export myShell="zsh"
-			;;
-		esac
-		print_log -sec "shell" -stat "detected" "${myShell}"
-	fi
-
 	#------------------------------------#
 	# install AUR helper via pacman first #
 	#------------------------------------#
@@ -492,7 +469,7 @@ EOF
 		}
 
 		print_log -g "[DEEZ-DOTS] " -b "deploy :: " "Installing extra dotfiles..."
-		"${deez_exe}" --source "${cloneDir}" --config "${installDir}/dots-groups/extra.toml" dots --skip-git --deploy || {
+		"${deez_exe}" --source "${cloneDir}" --config "${installDir}/dots-groups/extra.toml" dots --skip-git --deploy all || {
 			print_log -err "[DEEZ-DOTS] " -crit "ERROR" "Extra dotfiles deployed with failures"
 			deploy_failed=1
 		}
